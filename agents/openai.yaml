@@ -1,0 +1,4 @@
+interface:
+  display_name: "Muse 视频复刻与角色一致性"
+  short_description: "精确或相似复刻穿搭舞蹈，强制复核锁脸，支持清晰度增强和 60 fps 补帧"
+  default_prompt: "请用 $muse-video-match 分析参考视频和定妆照，按镜头输出 Muse 提示词并强制复核角色一致性和清晰度。"
