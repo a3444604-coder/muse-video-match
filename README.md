@@ -2,32 +2,27 @@
 
 ## 简介
 
-Muse Video Match 是一个面向支持 `SKILL.md` 的本地 Agent 的视频动作复刻技能。用户提供自己有权使用的参考视频和定妆照后，Agent 可以拆解视频动作、编写适合目标生成工具的分镜提示词，并可在本地复核、增强和处理导出的视频。
+Muse Video Match 是一个面向支持 `SKILL.md` 的本地 Agent 的视频复刻技能。用户提供自己有权使用的参考视频和定妆照后，Agent 拆解动作、镜头与服装，编写适合目标生成工具的分镜提示词，并可在本地抽帧复核、轻度增强和补帧处理导出的视频。
 
-本仓库不附带人物素材、模型权重、账号、密钥或 Muse 登录功能，也没有内置 Muse 接口。参考视频、定妆照和生成结果请保存在自己的私有工作区中。
+本仓库不附带人物素材、模型权重、账号、密钥或 Muse 登录功能，也没有内置 Muse 接口。参考视频、定妆照和生成结果请保存在自己的私有工作区中，不要提交到公开仓库。
 
 ## 功能
 
-- 分析参考视频，拆解动作、镜头、节奏与分镜。
-- 以用户提供的定妆照作为角色参考，生成可用于目标工具的提示词。
-- 优先精确复刻；无法精确复刻时，可改为相似的背景、服装和动作。
-- 从视频中按时间或帧率抽取关键帧，便于检查动作与画面。
-- 生成人脸复核拼图，辅助检查人物一致性。
-- 对导出视频进行锐化、对比度和色彩增强。
-- 将视频补帧或转换到 60 FPS。
-- 视频抽帧、复核和后处理均可在本地运行。
+- 分析参考视频，拆解动作、镜头、节奏、服装与分镜。
+- 以用户本次提供的定妆照为唯一角色参考，编写可粘贴的分镜提示词；支持精确复刻与相似复刻（背景、服装、动作可单独放宽）。
+- 按时间间隔抽取实际显示帧，生成带源时间戳的 `frames.csv`，便于逐帧复核。
+- 生成视觉复核清单（CSV + 绑定校验文件），由 Agent 逐项看图标记角色一致性；脚本只校验记录完整性与文件绑定，不做人脸识别、不打分。
+- 对导出视频做保守的亮度锐化，可选等比放大短边到 1080。
+- 将恒定 30 fps 视频用双向光流补帧到 60 fps，保留原音轨与时长。
+- 抽帧、复核与后处理均在本地运行。
 
 ## 下载
 
-### 方法一：下载 ZIP（推荐给不熟悉 Git 的用户）
+### 方法一：下载 ZIP
 
-点击下面的链接下载完整项目压缩包，下载后解压即可：
+[下载 muse-video-match（ZIP）](https://github.com/a3444604-coder/muse-video-match/archive/refs/heads/main.zip)，解压即可。也可以在本仓库页面点 **Code → Download ZIP**。
 
-**[下载 muse-video-match（ZIP）](https://github.com/a3444604-coder/muse-video-match/archive/refs/heads/main.zip)**
-
-也可以在本仓库页面点击绿色的 **Code** 按钮，再选择 **Download ZIP**。
-
-### 方法二：使用 Git 克隆
+### 方法二：Git 克隆
 
 ```sh
 git clone https://github.com/a3444604-coder/muse-video-match.git
@@ -39,8 +34,20 @@ cd muse-video-match
 ### 环境要求
 
 - Python 3.11 或更高版本
-- 支持 `SKILL.md` 的本地 Agent（例如 Codex）
-- FFmpeg 可选：已安装时优先使用系统 FFmpeg；未安装时，脚本会尝试使用 `imageio-ffmpeg` 提供的 FFmpeg。
+- 支持 `SKILL.md` 的本地 Agent（例如 Codex）；Muse 等其他 Agent 按各自技能目录放置即可
+- FFmpeg：已安装时优先使用系统 FFmpeg，未安装时脚本使用 `imageio-ffmpeg` 提供的 FFmpeg
+
+### 依赖（与 `requirements.txt` 一致）
+
+```text
+imageio-ffmpeg>=0.5
+numpy>=1.26
+opencv-python-headless>=4.9
+```
+
+- `imageio-ffmpeg`：系统无 FFmpeg 时提供 FFmpeg 可执行文件（`sample.py`、`enhance.py`、`to60.py` 使用）。
+- `numpy` + `opencv-python-headless`：`to60.py` 光流补帧使用。
+- `sample.py`、`face_review.py`、`enhance.py` 本身只用 Python 标准库 + FFmpeg。
 
 ### 安装到 Codex
 
@@ -72,128 +79,122 @@ py -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-之后使用该虚拟环境中的 Python 运行 `scripts/` 下的脚本。
-
-### 依赖说明
-
-`requirements.txt` 包含以下依赖：
-
-- `Pillow`：图片读取、拼图与处理。
-- `imageio-ffmpeg`：在系统未安装 FFmpeg 时提供 FFmpeg 可执行文件。
+接下来使用该虚拟环境中的 Python 运行 `scripts/` 下的脚本。下文示例中的 `python` 指该虚拟环境的 Python。
 
 ## 使用
 
-1. 在自己的私有工作区准备一段参考视频，以及本人有权使用的定妆照。文件名任意；正面清晰照一张即可，侧面照可选。
-2. 如果视频中有多人，请说明每张定妆照分别对应哪一位人物。
-3. 向 Agent 发起请求，例如：
+1. 在自己的私有工作区准备一段参考视频和本人有权使用的定妆照。文件名任意，正面清晰照一张即可，侧面照可选；多人时说明每张照片对应谁。
+2. 向 Agent 发起请求，例如：“请用 $muse-video-match 以本次定妆照为唯一角色参考，优先精确复刻，必要时改为相似背景、服装和动作。给我分镜提示词。”
+3. 将提示词与对应素材放入所用 Muse 产品支持的输入位置；换账号后重新选择素材。无需把本仓库代码放入视频提示词框。
+4. 导出视频后交回 Agent 复核：抽帧、逐项看图标记一致性，必要时轻度增强清晰度，原片为恒定 30 fps 时可补帧到 60 fps。
 
-   > 请用 $muse-video-match 以本次定妆照为唯一角色参考，优先精确复刻，必要时改为相似背景、服装和动作。给我分镜提示词。
+使用外部生成服务前，请核对该服务的素材、隐私、费用与内容政策。
 
-4. 将 Agent 生成的提示词与对应素材放入所用 Muse 产品支持的输入位置。更换账号后，需要重新选择素材。
-5. 导出视频后，可使用本仓库的脚本在本地抽帧复核、检查人脸一致性、增强画质或转换到 60 FPS。
+## 脚本说明（参数以现版脚本为准）
 
-使用外部生成服务前，请先核对该服务的素材、隐私和内容政策。无需把本仓库代码放入视频提示词框。
+所有脚本支持 `--help` 查看参数。注意：输出路径不能已存在（`sample.py` 的输出目录须为新路径，`enhance.py` / `to60.py` 的输出文件不能已存在，也不能覆盖输入）。
 
-## 脚本说明
+### `scripts/sample.py`：抽帧
 
-所有脚本都支持 `--help`，可先查看完整参数：
-
-```sh
-python scripts/sample.py --help
-```
-
-### `scripts/sample.py`：视频抽帧
-
-从视频中抽取指定时间点或指定帧率的画面，用于分析动作和分镜。
+抽取实际显示帧，输出图片、`frames.csv`（含源时间戳）与 `decode.log`，并提示疑似切镜。
 
 ```sh
-# 抽取第 0、1、2 秒的画面
-python scripts/sample.py input.mp4 frames --times 0 1 2
+# 全片每 0.5 秒抽一帧（默认），图片宽 960（默认）
+python scripts/sample.py input.mp4 work/base --step 0.5
 
-# 按每秒 2 帧抽取，最多 20 帧
-python scripts/sample.py input.mp4 frames --fps 2 --max-frames 20
+# 局部加密：1.2–2.1 秒每 0.1 秒一帧
+python scripts/sample.py input.mp4 work/detail --start 1.2 --end 2.1 --step 0.1
+
+# 逐帧：--step 0
+python scripts/sample.py input.mp4 work/cut --start 1.6 --end 1.9 --step 0
 ```
 
-主要参数：
+参数：
 
-- `video`：输入视频路径。
-- `out_dir`：抽帧图片的输出目录。
-- `--times`：要抽取的时间点，单位为秒。
-- `--fps`：抽帧帧率。
-- `--max-frames`：最多抽取的帧数。
-- `--width`：输出图片宽度，默认 `640`。
+- `video`：输入视频路径（必填，位置参数）。
+- `out`：输出目录（必填，位置参数，须为新路径）。
+- `--step`：抽帧间隔秒数，默认 `0.5`；`0` 表示逐帧。
+- `--start`：起始秒数，默认 `0`。
+- `--end`：结束秒数，默认到片尾；区间左闭右开。
+- `--width`：输出图片宽度，默认 `960`。
 
-### `scripts/face_review.py`：人脸复核拼图
+### `scripts/face_review.py`：视觉复核清单
 
-从视频中抽取多帧并拼成一张复核图，方便检查人物面部和一致性。
+为成片生成逐项看图复核清单并校验填写完整性与文件绑定。不做人脸识别、不评分；视觉判断由 Agent / 人工逐项完成。
 
 ```sh
-python scripts/face_review.py input.mp4 review.jpg --frames 12 --cols 4
+# 1) 先用 sample.py 抽帧，再初始化清单（--events 为额外复核时间点，逗号分隔秒数）
+python scripts/sample.py render.mp4 work/final-frames --step 0.5 --width 1440
+python scripts/face_review.py init render.mp4 reference.jpg work/final-frames work/face.csv --events "1.2,3.5"
+
+# 2) 逐项看图填写 work/face.csv 后校验
+python scripts/face_review.py check render.mp4 reference.jpg work/final-frames work/face.csv
 ```
 
-主要参数：
+参数：
 
-- `video`：输入视频路径。
-- `out`：输出拼图路径。
-- `--frames`：抽取帧数，默认 `12`。
-- `--cols`：拼图列数，默认 `4`。
-- `--cell-width`：每个格子的宽度，默认 `320`。
+- `mode`：`init`（生成清单）或 `check`（校验清单），必填位置参数。
+- `video`：成片路径（必填）。
+- `reference`：定妆照路径（必填）。
+- `samples`：该成片的 `sample.py` 输出目录（必填，内含 `frames.csv`）。
+- `report`：复核报告 CSV 路径（必填）；同目录生成绑定校验文件 `<报告名>.review.json`。
+- `--events`：`init` 时额外加入的时间点，逗号分隔秒数，默认空。
 
-### `scripts/enhance.py`：视频增强
+### `scripts/enhance.py`：清晰度增强
 
-对视频进行锐化，并调整对比度和饱和度。
+保守的亮度锐化，可选等比放大；不合成人脸、不恢复丢失细节。适用于常规 SDR、偶数尺寸、音轨可直接封装到 MP4 的视频；输出须为新的 `.mp4` 路径。
 
 ```sh
-python scripts/enhance.py input.mp4 output.mp4
+python scripts/enhance.py input.mp4 work/clear.mp4 --strength 0.38
+
+# 小尺寸等比放大短边到 1080（原有大尺寸不变）
+python scripts/enhance.py input.mp4 work/clear.mp4 --strength 0.38 --min-side 1080
 ```
 
-主要参数：
+参数：
 
-- `video`：输入视频路径。
-- `out`：输出视频路径。
-- `--sharpen`：锐化强度，默认 `0.6`。
-- `--contrast`：对比度，默认 `1.03`。
-- `--saturation`：饱和度，默认 `1.05`。
+- `source`：输入视频路径（必填）。
+- `out`：输出 MP4 路径（必填，不能已存在）。
+- `--strength`：锐化强度，默认 `0.38`，取值 `(0, 0.65]`；过锐时从原文件降低（如 `0.2`）。
+- `--min-side`：仅可选 `0`（默认，不放大）或 `1080`（短边等比放大到至少 1080）。
 
-### `scripts/to60.py`：转换到 60 FPS
+### `scripts/to60.py`：30 fps 补帧到 60 fps
 
-将视频转换为 60 FPS。默认使用运动插值；如果处理速度较慢，可以改用复制帧模式。
+双向光流插入中间帧，原速输出 H.264 MP4 并保留原音轨。仅适用于恒定 30.000 fps、偶数尺寸、普通 SDR 视频；其他帧率或可变帧率需另行处理。无模式参数。
 
 ```sh
-# 运动插值（默认）
-python scripts/to60.py input.mp4 output-60fps.mp4
-
-# 复制帧模式
-python scripts/to60.py input.mp4 output-60fps.mp4 --mode dup
+python scripts/to60.py input-30fps.mp4 work/render-60fps.mp4
 ```
 
-主要参数：
+参数：
 
-- `video`：输入视频路径。
-- `out`：输出视频路径。
-- `--mode`：`motion` 为运动插值，`dup` 为复制帧；默认 `motion`。
+- `source`：输入视频路径（必填，须为恒定 30 fps）。
+- `out`：输出 MP4 路径（必填，不能已存在、不能覆盖输入）。
+
+补帧不能恢复拍摄时未记录的细节，快速运动、切镜与遮挡处可能出现伪影，请抽查奇数帧。
 
 ## 项目结构
 
 ```text
 muse-video-match/
-├── README.md                 # 项目说明（本文件）
+├── README.md
 ├── SKILL.md                  # Agent 技能说明与工作流程
-├── requirements.txt          # Python 依赖
+├── requirements.txt          # imageio-ffmpeg / numpy / opencv-python-headless
 ├── .gitignore
 ├── agents/
-│   └── openai.yaml           # Agent 配置
+│   └── openai.yaml
 ├── references/
 │   └── similar.md            # 相似复刻参考说明
 └── scripts/
-    ├── sample.py             # 视频抽帧
-    ├── face_review.py        # 人脸复核拼图
-    ├── enhance.py            # 视频增强
-    └── to60.py               # 转换到 60 FPS
+    ├── sample.py             # 抽帧
+    ├── face_review.py        # 视觉复核清单
+    ├── enhance.py            # 清晰度增强
+    └── to60.py               # 30 fps 补帧到 60 fps
 ```
 
 ## 注意事项
 
 - 请只使用自己拥有权利或已获得授权的视频、照片和其他素材。
-- 不要把账号、密钥、私人素材或生成结果提交到公开仓库。
+- 不要把账号、密钥、私人素材或生成结果提交到公开仓库；每个任务在仓库外单独保存素材与结果。
+- 锁脸依靠生成工具的角色参考与视觉复核，不能保证每帧身份一致；复核通过仅指所查画面角色一致。
 - 本仓库未附带许可证；下载和使用前请确认适用的权利与条款。
