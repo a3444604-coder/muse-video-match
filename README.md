@@ -94,12 +94,13 @@ python -m pip install -r requirements.txt
 
 ### 安装自检
 
-在已激活的环境中执行。记录第一条命令显示的解释器绝对路径，作为 SKILL.md 中的 PY。四个脚本应分别打印帮助信息。
+在已激活的环境中执行。记录第一条命令显示的解释器绝对路径，作为 SKILL.md 中的 PY。五个脚本应分别打印帮助信息。
 
 ```sh
 python -c "import sys; print(sys.executable, sys.version); assert sys.version_info >= (3,11)"
 python -m pip check
 python -c "import cv2,numpy,shutil,imageio_ffmpeg,subprocess; subprocess.run([shutil.which('ffmpeg') or imageio_ffmpeg.get_ffmpeg_exe(),'-version'],check=True)"
+python scripts/compare.py --help
 python scripts/sample.py --help
 python scripts/face_review.py --help
 python scripts/enhance.py --help
@@ -148,6 +149,17 @@ python scripts/sample.py input.mp4 work/cut --start 1.6 --end 1.9 --step 0
 - `--start`：起始秒数，默认 `0`。
 - `--end`：结束秒数，默认到片尾；区间左闭右开。
 - `--width`：输出图片最大宽度，默认 `960`。
+
+### `scripts/compare.py` 离线构图对照
+
+用前面的 sample.py 分别抽取原片和成片。下方示例中的 work/base 是原片抽样目录，work/final-frames 是成片抽样目录。无需成片即可先检查原片。页面可切换辅助图、10% 网格和采样时间，支持按左右键浏览。
+
+```sh
+python scripts/compare.py work/base work/source.html
+python scripts/compare.py work/base work/compare.html --render work/final-frames --ref main.jpg side.png --offset 0 --tolerance 0.08
+```
+
+位置参数依次为原片抽样目录和新 HTML 文件。可选 --ref 后接一张或多张 JPEG、PNG 或 WebP，主图在前。--render 指定成片抽样目录。成片目标时间等于原片时间加 --offset 秒，默认偏移 0。--tolerance 为允许的最大采样误差，默认 0.08 秒。超出范围不匹配。页面内嵌私人图片，不要提交到仓库。详细操作见 [分段与返工](references/generation.md)。
 
 ### `scripts/face_review.py`：视觉复核清单
 
@@ -215,8 +227,10 @@ muse-video-match/
 ├── agents/
 │   └── openai.yaml
 ├── references/
+│   ├── generation.md         # 生成、分段与局部返工
 │   └── similar.md            # 相似复刻参考说明
 └── scripts/
+    ├── compare.py           # 离线网格对照
     ├── sample.py             # 抽帧
     ├── face_review.py        # 视觉复核清单
     ├── enhance.py            # 清晰度增强
@@ -229,3 +243,7 @@ muse-video-match/
 - 不要把账号、密钥、私人素材或生成结果提交到公开仓库；每个任务在仓库外单独保存素材与结果。
 - 锁脸依靠生成工具的角色参考与视觉复核，不能保证每帧身份一致；复核通过仅指所查画面角色一致。
 - 本仓库未附带许可证；下载和使用前请确认适用的权利与条款。
+
+## 方法参考
+
+参考 [muse-video-skills 的固定版本](https://github.com/laichi333333-png/muse-video-skills/tree/d014cdbe5ca1f6cc6d057ebbc4731ca8f54a4504/skills) 中 muse-video-replica 的构图分析、character-refs 的参考图管理、multi-model-shot-prompts 的输入适配和 ai-video-replica 的跨镜复核思路。本项目独立编写流程与离线工具，不捆绑上述项目的程序、提示词库或用户素材。使用时无需安装该合集。
