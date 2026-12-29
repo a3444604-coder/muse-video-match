@@ -34,7 +34,7 @@ cd muse-video-match
 ### 环境要求
 
 - Python 3.11 或更高版本
-- 支持 `SKILL.md` 的本地 Agent（例如 Codex）；Muse 等其他 Agent 按各自技能目录放置即可
+- 支持 `SKILL.md` 的本地 Agent（例如 Codex）。其他 Agent 需要能读取技能说明并执行本地 Python 脚本
 - FFmpeg：已安装时优先使用系统 FFmpeg，未安装时脚本使用 `imageio-ffmpeg` 提供的 FFmpeg
 
 ### 依赖（与 `requirements.txt` 一致）
@@ -47,7 +47,19 @@ opencv-python-headless>=4.9
 
 - `imageio-ffmpeg`：系统无 FFmpeg 时提供 FFmpeg 可执行文件（`sample.py`、`enhance.py`、`to60.py` 使用）。
 - `numpy` + `opencv-python-headless`：`to60.py` 光流补帧使用。
-- `sample.py`、`face_review.py`、`enhance.py` 本身只用 Python 标准库 + FFmpeg。
+- `face_review.py` 只用 Python 3.11+ 标准库。视频脚本需要支持 `-fps_mode` 的 FFmpeg，编码时需要 libx264。
+
+### Muse 或其他可运行命令的 Agent
+
+进入含有 SKILL.md 和 requirements.txt 的目录，指定当前项目的 Python 3.11+ 虚拟环境。在同一个终端中进行安装和自检。以下命令适用于 macOS 和 Linux，Windows 见下方 PowerShell 示例。已激活独立环境时跳过创建和激活步骤。
+
+```sh
+python3 -m venv .venv
+. .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+只需选择一种安装方式。不要在 Muse 环境中强制切换到 Codex 的 Python 路径。
 
 ### 安装到 Codex
 
@@ -69,6 +81,7 @@ $CODEX_HOME/skills/muse-video-match
 R="${CODEX_HOME:-$HOME/.codex}/runtime/muse-video-match"
 python3 -m venv "$R"
 "$R/bin/python" -m pip install -r requirements.txt
+. "$R/bin/activate"
 ```
 
 Windows 用户可以在项目目录中创建并激活虚拟环境：
@@ -79,7 +92,25 @@ py -m venv .venv
 python -m pip install -r requirements.txt
 ```
 
-接下来使用该虚拟环境中的 Python 运行 `scripts/` 下的脚本。下文示例中的 `python` 指该虚拟环境的 Python。
+### 安装自检
+
+在已激活的环境中执行。记录第一条命令显示的解释器绝对路径，作为 SKILL.md 中的 PY。四个脚本应分别打印帮助信息。
+
+```sh
+python -c "import sys; print(sys.executable, sys.version); assert sys.version_info >= (3,11)"
+python -m pip check
+python -c "import cv2,numpy,shutil,imageio_ffmpeg,subprocess; subprocess.run([shutil.which('ffmpeg') or imageio_ffmpeg.get_ffmpeg_exe(),'-version'],check=True)"
+python scripts/sample.py --help
+python scripts/face_review.py --help
+python scripts/enhance.py --help
+python scripts/to60.py --help
+```
+
+后续示例中的 `python` 指同一个解释器。命令以技能目录为起点，实际使用时将视频、照片和 work 替换为私有任务目录中的路径。先创建输出父目录，抽帧子目录由脚本新建。
+
+```sh
+python -c "from pathlib import Path; Path('work').mkdir(exist_ok=True)"
+```
 
 ## 使用
 
@@ -99,7 +130,7 @@ python -m pip install -r requirements.txt
 抽取实际显示帧，输出图片、`frames.csv`（含源时间戳）与 `decode.log`，并提示疑似切镜。
 
 ```sh
-# 全片每 0.5 秒抽一帧（默认），图片宽 960（默认）
+# 全片每 0.5 秒抽一帧（默认），图片最大宽度 960（默认）
 python scripts/sample.py input.mp4 work/base --step 0.5
 
 # 局部加密：1.2–2.1 秒每 0.1 秒一帧
@@ -116,7 +147,7 @@ python scripts/sample.py input.mp4 work/cut --start 1.6 --end 1.9 --step 0
 - `--step`：抽帧间隔秒数，默认 `0.5`；`0` 表示逐帧。
 - `--start`：起始秒数，默认 `0`。
 - `--end`：结束秒数，默认到片尾；区间左闭右开。
-- `--width`：输出图片宽度，默认 `960`。
+- `--width`：输出图片最大宽度，默认 `960`。
 
 ### `scripts/face_review.py`：视觉复核清单
 
@@ -138,7 +169,7 @@ python scripts/face_review.py check render.mp4 reference.jpg work/final-frames w
 - `reference`：定妆照路径（必填）。
 - `samples`：该成片的 `sample.py` 输出目录（必填，内含 `frames.csv`）。
 - `report`：复核报告 CSV 路径（必填）；同目录生成绑定校验文件 `<报告名>.review.json`。
-- `--events`：`init` 时额外加入的时间点，逗号分隔秒数，默认空。
+- `--events`：`init` 时额外加入的时间点，逗号分隔秒数，默认空。示例的 3.5 秒不能超过末帧时间，短视频可省略整个 `--events` 选项。
 
 ### `scripts/enhance.py`：清晰度增强
 
@@ -148,7 +179,7 @@ python scripts/face_review.py check render.mp4 reference.jpg work/final-frames w
 python scripts/enhance.py input.mp4 work/clear.mp4 --strength 0.38
 
 # 小尺寸等比放大短边到 1080（原有大尺寸不变）
-python scripts/enhance.py input.mp4 work/clear.mp4 --strength 0.38 --min-side 1080
+python scripts/enhance.py input.mp4 work/clear-1080.mp4 --strength 0.38 --min-side 1080
 ```
 
 参数：
