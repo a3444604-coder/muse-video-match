@@ -1,0 +1,14 @@
+*
+!/.gitignore
+!/README.md
+!/SKILL.md
+!/requirements.txt
+!/agents/
+!/agents/openai.yaml
+!/scripts/
+!/scripts/sample.py
+!/scripts/to60.py
+!/scripts/enhance.py
+!/scripts/face_review.py
+!/references/
+!/references/similar.md
