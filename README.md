@@ -8,6 +8,8 @@ Muse Video Match 是一个面向支持 `SKILL.md` 的本地 Agent 的视频复�
 
 ## 功能
 
+- 换角优先保留目标人物。默认只在本地读取原片动作，生成时用目标角色图、经核验的首帧和动作描述，降低沿用原演员外貌的风险。代价是动作路径可能不如直接引用原片准确。
+
 - **默认先看换角效果。** 上传视频和角色照，调用复刻后会先从视频选取清晰画面，按目标人物、服装、场景和姿势生成一张新定妆图。精确版与相似版都适用。说“只要提示词”可跳过，说“先看图再做视频”可在出图后暂停。
 - 出图依赖宿主提供可用且已授权的参考图生图或编辑工具。五个本地 Python 脚本负责视频处理与复核，不含生成模型。没有工具时会明确说明并给出备用生图指令。
 
@@ -163,6 +165,19 @@ python scripts/compare.py work/base work/compare.html --render work/final-frames
 ```
 
 位置参数依次为原片抽样目录和新 HTML 文件。可选 --ref 后接一张或多张 JPEG、PNG 或 WebP，主图在前。--render 指定成片抽样目录。成片目标时间等于原片时间加 --offset 秒，默认偏移 0。--tolerance 为允许的最大采样误差，默认 0.08 秒。超出范围不匹配。页面内嵌私人图片，不要提交到仓库。详细操作见 [分段与返工](references/generation.md)。
+
+### 换角任务必用的三栏复核
+
+先对 render.mp4 运行 sample.py 得到 work/final-frames。reference.jpg 是用户主图，look.png 是新生成的换角图，original.mp4 是原始动作视频。下列命令在同一个任务目录执行。图片可用 JPEG、PNG 或 WebP。
+
+```sh
+python scripts/compare.py work/final-frames work/role.html --ref reference.jpg --look look.png
+python scripts/face_review.py init render.mp4 reference.jpg work/final-frames work/role.csv --look look.png --source original.mp4
+# 打开 role.html 对照查看，填写 CSV 后再校验
+python scripts/face_review.py check render.mp4 reference.jpg work/final-frames work/role.csv --look look.png --source original.mp4
+```
+
+compare.py 的 --look 模式把成片抽样作为第一个参数，不与 --render 或偏移同用。复核页可点击看大图。face_review.py 的 --look 与 --source 必须成对提供，init 和 check 都要带。先检查 LOOK 行，再逐帧记录至少两处具体面部依据。工具拒绝字节相同的原片和成片、缺失或改动的抽样、未通过的检查点和整表重复记录。报告完整不等于人物一致，仍须看图。旧版普通检查不能用于换角验收。页面内含私人照片。
 
 ### `scripts/face_review.py`：视觉复核清单
 
